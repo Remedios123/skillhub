@@ -30,7 +30,7 @@ public class ApiResponseFactory {
 
     public ApiResponse<Void> error(int code, String messageCode, Object... args) {
         String msg = messageSource.getMessage(messageCode, args, messageCode, LocaleContextHolder.getLocale());
-        if (messageCode.startsWith("error.apiToken.")) {
+        if (messageCode.startsWith("error.apiToken.") || messageCode.startsWith("skillhub.enterprise.account.")) {
             var arguments = java.util.Arrays.stream(args).map(String::valueOf).toList();
             return new ApiResponse<>(code, msg, null, Instant.now(clock), requestIdAccessor.current(),
                     messageCode, arguments);

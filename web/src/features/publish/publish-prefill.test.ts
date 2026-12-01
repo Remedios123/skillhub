@@ -16,16 +16,20 @@ describe('normalizePublishPrefill', () => {
     })
   })
 
-  it('falls back to PUBLIC when visibility is missing or invalid', () => {
+  it('defaults to namespace visibility when the route supplies an invalid value', () => {
     expect(normalizePublishPrefill({
       namespace: 'team-ai',
       visibility: 'internal',
     })).toEqual({
       namespace: 'team-ai',
-      visibility: 'PUBLIC',
+      visibility: 'NAMESPACE_ONLY',
       resubmitSkill: '',
       resubmitVersion: '',
     })
+  })
+
+  it('ignores a PUBLIC route prefill', () => {
+    expect(normalizePublishPrefill({ visibility: ' public ' }).visibility).toBe('NAMESPACE_ONLY')
   })
 
   it('trims namespace input from search params', () => {
@@ -33,7 +37,7 @@ describe('normalizePublishPrefill', () => {
       namespace: '  team-ml  ',
     })).toEqual({
       namespace: 'team-ml',
-      visibility: 'PUBLIC',
+      visibility: 'NAMESPACE_ONLY',
       resubmitSkill: '',
       resubmitVersion: '',
     })

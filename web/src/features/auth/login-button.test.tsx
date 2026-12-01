@@ -127,6 +127,21 @@ describe('AuthMethodButtonList', () => {
     expect(existsSync(resolve(process.cwd(), 'public', iconPath.slice(1)))).toBe(true)
   })
 
+  it('renders the configured name in a full-width, centered login button', () => {
+    render(<AuthMethodButtonList compact fullWidth methods={[{
+      id: 'keycloak',
+      methodType: 'OAUTH_REDIRECT',
+      provider: 'keycloak',
+      displayName: '企业内部登录',
+      actionUrl: '/oauth2/authorization/keycloak',
+    }]} />)
+
+    const button = screen.getByRole('button', { name: /企业内部登录/ })
+    expect(button.classList.contains('w-full')).toBe(true)
+    expect(button.classList.contains('justify-center')).toBe(true)
+    expect(button.parentElement?.classList.contains('grid')).toBe(false)
+  })
+
   it('renders the supplied empty fallback when no OAuth methods are available', () => {
     render(<AuthMethodButtonList methods={methods.filter((method) => method.methodType !== 'OAUTH_REDIRECT')} emptyFallback={<p>No methods</p>} />)
 

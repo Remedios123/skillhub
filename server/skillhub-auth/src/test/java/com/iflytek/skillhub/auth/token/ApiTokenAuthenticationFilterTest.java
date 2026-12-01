@@ -3,8 +3,14 @@ package com.iflytek.skillhub.auth.token;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.auth.policy.RouteSecurityPolicyRegistry;
 import com.iflytek.skillhub.auth.entity.ApiToken;
+import com.iflytek.skillhub.auth.entity.IdentityBinding;
 import com.iflytek.skillhub.auth.entity.Role;
 import com.iflytek.skillhub.auth.entity.UserRoleBinding;
+import com.iflytek.skillhub.auth.federation.association.ExternalIdentityRepository;
+import com.iflytek.skillhub.auth.federation.core.IdentityCoreMode;
+import com.iflytek.skillhub.auth.federation.migration.IdentityBindingReadMetrics;
+import com.iflytek.skillhub.auth.federation.migration.LegacyIdentityBindingDualReader;
+import com.iflytek.skillhub.auth.repository.IdentityBindingRepository;
 import com.iflytek.skillhub.auth.repository.UserRoleBindingRepository;
 import com.iflytek.skillhub.domain.user.UserAccount;
 import com.iflytek.skillhub.domain.user.UserAccountRepository;
@@ -15,7 +21,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -52,6 +62,86 @@ class ApiTokenAuthenticationFilterTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void enterpriseBearerReplacesOnlyTheRequestContextAndUsesSkillHubRoles() throws Exception {
+        var decoder = mock(JwtDecoder.class);
+        var requestFilter = filterWithEnterpriseBearer(decoder);
+        var employee = new UserAccount("employee", "Employee", null, null);
+        when(userAccountRepository.findById("employee")).thenReturn(Optional.of(employee));
+        when(decoder.decode("header.payload.signature")).thenReturn(Jwt.withTokenValue("header.payload.signature")
+                .header("alg", "RS256").subject("employee-subject").build());
+        var browserAuthentication = UsernamePasswordAuthenticationToken.authenticated("browser-user", null, List.of());
+        var browserContext = SecurityContextHolder.getContext();
+        browserContext.setAuthentication(browserAuthentication);
+
+        var request = new MockHttpServletRequest("GET", "/api/web/skills");
+        request.addHeader("Authorization", "Bearer header.payload.signature");
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+        requestFilter.doFilter(request, response, chain);
+
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        var principal = (com.iflytek.skillhub.auth.rbac.PlatformPrincipal) authentication.getPrincipal();
+        assertEquals("employee", principal.userId());
+        assertEquals(EnterpriseBearerAuthenticator.PROVIDER, principal.oauthProvider());
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_USER")));
+        assertEquals(browserAuthentication, browserContext.getAuthentication());
+        assertEquals(MockHttpServletResponse.SC_OK, response.getStatus());
+        assertNotNull(chain.getRequest());
+        assertNull(request.getSession(false));
+        verify(apiTokenService, never()).touchLastUsed(any());
+    }
+
+    @Test
+    void badEnterpriseBearerDoesNotFallBackOnPublicSearch() throws Exception {
+        var decoder = mock(JwtDecoder.class);
+        when(decoder.decode("header.payload.signature")).thenThrow(new BadJwtException("Invalid bearer"));
+        var request = new MockHttpServletRequest("GET", "/api/web/skills");
+        request.addHeader("Authorization", "Bearer header.payload.signature");
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+
+        filterWithEnterpriseBearer(decoder).doFilter(request, response, chain);
+
+        assertEquals(MockHttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
+        assertNull(chain.getRequest());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void employeeBearerNeverAuthenticatesOnWritesOrNeighboringReads() throws Exception {
+        var decoder = mock(JwtDecoder.class);
+        var requestFilter = filterWithEnterpriseBearer(decoder);
+        for (var request : List.of(
+                new MockHttpServletRequest("POST", "/api/v1/skills/team/skill/resolve"),
+                new MockHttpServletRequest("GET", "/api/v1/skills/team/skill/versions/compare"),
+                new MockHttpServletRequest("GET", "/api/v1/skills/123/star"),
+                new MockHttpServletRequest("GET", "/api/cli/v1/skills/search"))) {
+            request.addHeader("Authorization", "Bearer header.payload.signature");
+            var response = new MockHttpServletResponse();
+            var chain = new MockFilterChain();
+            requestFilter.doFilter(request, response, chain);
+            assertEquals(MockHttpServletResponse.SC_UNAUTHORIZED, response.getStatus());
+            assertNull(chain.getRequest());
+        }
+        verify(decoder, never()).decode(any());
+    }
+
+    private ApiTokenAuthenticationFilter filterWithEnterpriseBearer(JwtDecoder decoder) {
+        var bindings = mock(IdentityBindingRepository.class);
+        when(bindings.findByProviderCodeAndSubject("keycloak", "employee-subject")).thenReturn(Optional.of(
+                new IdentityBinding("employee", "keycloak", "employee-subject", "employee")));
+        var reader = new LegacyIdentityBindingDualReader(mock(ExternalIdentityRepository.class), bindings,
+                IdentityBindingReadMetrics.noop());
+        var enterprise = new EnterpriseBearerAuthenticator(decoder, reader, ignored -> IdentityCoreMode.LEGACY,
+                userAccountRepository);
+        return new ApiTokenAuthenticationFilter(apiTokenService, userAccountRepository, roleBindingRepository, scopeService,
+                (request, response, denied) -> response.setStatus(MockHttpServletResponse.SC_UNAUTHORIZED),
+                (request, response, denied) -> response.setStatus(MockHttpServletResponse.SC_FORBIDDEN),
+                Optional.of(enterprise));
     }
 
     @Test

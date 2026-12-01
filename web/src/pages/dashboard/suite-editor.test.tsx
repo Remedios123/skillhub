@@ -63,7 +63,7 @@ vi.mock('@/shared/ui/select', () => ({
   SelectContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   SelectItem: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   SelectTrigger: ({ children, id }: { children?: ReactNode; id?: string }) => <div id={id}>{children}</div>,
-  SelectValue: () => null,
+  SelectValue: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }))
 
 function sourceSuite(allowedActions: SkillSuite['allowedActions']): SkillSuite {
@@ -227,6 +227,7 @@ describe('SuiteEditor', () => {
 
     render(<SuiteEditor />)
 
+    expect(screen.queryByText('suite.visibilityPublic')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'suite.search' }))
     await waitFor(() => expect(screen.getByRole('button', { name: /Browser/ })).not.toBeNull())
     fireEvent.change(screen.getByLabelText('suite.slug'), { target: { value: 'browser-suite' } })
@@ -241,7 +242,7 @@ describe('SuiteEditor', () => {
       summary: undefined,
       overview: undefined,
       version: '1.0.0',
-      visibility: 'PUBLIC',
+      visibility: 'NAMESPACE_ONLY',
       changelog: undefined,
       entrySkill: { skillVersionId: 210, namespace: 'global', slug: 'browser', version: '1.0.0' },
       members: [{ skillVersionId: 210, namespace: 'global', slug: 'browser', version: '1.0.0' }],

@@ -94,13 +94,14 @@ describe('PublishPage', () => {
     expect(selectRecords[1]?.value).toBe('PRIVATE')
   })
 
-  it('falls back to public visibility when search params are missing', () => {
+  it('defaults to namespace visibility when search params are missing', () => {
     useSearchMock.mockReturnValue({})
 
-    renderToStaticMarkup(createElement(PublishPage))
+    const markup = renderToStaticMarkup(createElement(PublishPage))
 
     expect(selectRecords[0]?.value).toBe('__select_namespace__')
-    expect(selectRecords[1]?.value).toBe('PUBLIC')
+    expect(selectRecords[1]?.value).toBe('NAMESPACE_ONLY')
+    expect(markup).not.toContain('publish.visibilityOptions.public')
   })
 
   it('exports a named component function', () => {

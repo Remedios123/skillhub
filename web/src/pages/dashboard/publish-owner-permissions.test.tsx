@@ -31,7 +31,7 @@ describe.each(['update', 'resubmit'])('%s package rejection refreshes current pe
   it.each([true, false])('uses the server ownerReadOnly=%s response after a rejected package', async ownerReadOnly => {
     api.search = mode === 'update' ? { namespace: 'team', updateSkill: 'foo' } : { namespace: 'team', resubmitSkill: 'foo', resubmitVersion: '1.0' }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-    api.detail.mockResolvedValueOnce({ ownerReadOnly: false }).mockResolvedValue({ ownerReadOnly })
+    api.detail.mockResolvedValueOnce({ ownerReadOnly: false, visibility: 'NAMESPACE_ONLY' }).mockResolvedValue({ ownerReadOnly, visibility: 'NAMESPACE_ONLY' })
     api.publish.mockRejectedValue(new ApiError('Localized package rejection', 400))
     render(<QueryClientProvider client={client}><PublishPage /></QueryClientProvider>)
     await waitFor(() => expect(api.detail).toHaveBeenCalledTimes(1))

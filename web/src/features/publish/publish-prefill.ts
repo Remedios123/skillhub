@@ -1,5 +1,3 @@
-const VALID_VISIBILITIES = new Set(['PUBLIC', 'NAMESPACE_ONLY', 'PRIVATE'])
-
 interface PublishPrefillSearch {
   namespace?: string
   visibility?: string
@@ -9,7 +7,7 @@ interface PublishPrefillSearch {
 
 export interface PublishPrefillState {
   namespace: string
-  visibility: string
+  visibility: 'NAMESPACE_ONLY' | 'PRIVATE'
   resubmitSkill: string
   resubmitVersion: string
 }
@@ -29,7 +27,7 @@ export function normalizePublishPrefill(search: PublishPrefillSearch): PublishPr
 
   return {
     namespace,
-    visibility: VALID_VISIBILITIES.has(normalizedVisibility) ? normalizedVisibility : 'PUBLIC',
+    visibility: normalizedVisibility === 'PRIVATE' ? 'PRIVATE' : 'NAMESPACE_ONLY',
     resubmitSkill,
     resubmitVersion,
   }

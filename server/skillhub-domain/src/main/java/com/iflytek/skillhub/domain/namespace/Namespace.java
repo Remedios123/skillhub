@@ -28,6 +28,9 @@ public class Namespace {
     @Column(nullable = false, length = 32)
     private NamespaceType type = NamespaceType.TEAM;
 
+    @Column(nullable = false)
+    private boolean personal;
+
     @Column(name = "avatar_url", length = 512)
     private String avatarUrl;
 
@@ -43,9 +46,14 @@ public class Namespace {
     protected Namespace() {}
 
     public Namespace(String slug, String displayName, String createdBy) {
+        this(slug, displayName, createdBy, false);
+    }
+
+    Namespace(String slug, String displayName, String createdBy, boolean personal) {
         this.slug = slug;
         this.displayName = displayName;
         this.createdBy = createdBy;
+        this.personal = personal;
     }
 
     @PrePersist
@@ -69,6 +77,7 @@ public class Namespace {
     public void setStatus(NamespaceStatus status) { this.status = status; }
     public NamespaceType getType() { return type; }
     public void setType(NamespaceType type) { this.type = type; }
+    public boolean isPersonal() { return personal; }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public String getCreatedBy() { return createdBy; }

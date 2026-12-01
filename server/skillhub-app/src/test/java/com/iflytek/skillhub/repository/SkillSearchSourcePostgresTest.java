@@ -5,6 +5,7 @@ import com.iflytek.skillhub.domain.skill.Skill;
 import com.iflytek.skillhub.domain.skill.SkillVisibility;
 import com.iflytek.skillhub.domain.user.UserAccount;
 import com.iflytek.skillhub.infra.jpa.SkillSearchDocumentEntity;
+import com.iflytek.skillhub.search.SearchNamespaceScope;
 import com.iflytek.skillhub.search.SearchQuery;
 import com.iflytek.skillhub.search.SearchVisibilityScope;
 import com.iflytek.skillhub.search.SkillSearchSource;
@@ -116,13 +117,49 @@ class SkillSearchSourcePostgresTest {
         assertThat(search(SkillSearchSource.PLATFORM, "newest", 0, member).total()).isEqualTo(2);
     }
 
+    @Test
+    void namespaceScopeFiltersKeywordMatchesAndTotalsBeforePagination() {
+        Namespace personal = new Namespace("member-space", "Member space", "source-owner");
+        em.persist(personal);
+        em.createNativeQuery("UPDATE namespace SET personal = TRUE WHERE id = :id")
+                .setParameter("id", personal.getId()).executeUpdate();
+        Skill publicSkill = fixture(personal, "public-skill", false, SkillVisibility.PUBLIC, false);
+        Skill memberSkill = fixture(personal, "member-skill", false, SkillVisibility.NAMESPACE_ONLY, false);
+        fixture(personal, "private-skill", false, SkillVisibility.PRIVATE, false);
+        fixture(personal, "hidden-skill", false, SkillVisibility.PUBLIC, true);
+        Namespace global = em.createQuery("FROM Namespace WHERE slug = 'global'", Namespace.class).getSingleResult();
+        Skill globalSkill = fixture(global, "global-skill", false, SkillVisibility.PUBLIC, false);
+        em.flush();
+
+        var member = new SearchVisibilityScope("source-owner", Set.of(personal.getId()), Set.of(personal.getId()), false);
+        var first = query.search(new SearchQuery("shared", null, member, "relevance", 0, 1,
+                List.of(), false, SkillSearchSource.ALL, SearchNamespaceScope.PERSONAL));
+        var second = query.search(new SearchQuery("shared", null, member, "relevance", 1, 1,
+                List.of(), false, SkillSearchSource.ALL, SearchNamespaceScope.PERSONAL));
+        assertThat(first.total()).isEqualTo(2);
+        assertThat(second.total()).isEqualTo(2);
+        assertThat(List.of(first.skillIds().getFirst(), second.skillIds().getFirst()))
+                .containsExactlyInAnyOrder(publicSkill.getId(), memberSkill.getId());
+        assertThat(query.search(new SearchQuery("shared", null, SearchVisibilityScope.anonymous(), "relevance", 0, 20,
+                List.of(), false, SkillSearchSource.ALL, SearchNamespaceScope.PERSONAL)).skillIds())
+                .containsExactly(publicSkill.getId());
+        assertThat(query.search(new SearchQuery("shared", null, member, "relevance", 0, 20,
+                List.of(), false, SkillSearchSource.ALL, SearchNamespaceScope.ENTERPRISE)).skillIds())
+                .contains(globalSkill.getId(), platform.getId())
+                .doesNotContain(publicSkill.getId(), memberSkill.getId());
+    }
+
     private com.iflytek.skillhub.search.SearchResult search(
             SkillSearchSource source, String sort, int page, SearchVisibilityScope scope) {
         return query.search(new SearchQuery("shared", team.getId(), scope, sort, page, 1, List.of(), false, source));
     }
 
     private Skill fixture(String slug, boolean synced, SkillVisibility visibility, boolean hidden) {
-        Skill skill = new Skill(team.getId(), slug, "source-owner", visibility);
+        return fixture(team, slug, synced, visibility, hidden);
+    }
+
+    private Skill fixture(Namespace namespace, String slug, boolean synced, SkillVisibility visibility, boolean hidden) {
+        Skill skill = new Skill(namespace.getId(), slug, "source-owner", visibility);
         skill.setDisplayName("Shared skill");
         skill.setSummary("Shared content from distinct sources");
         skill.setGithubSyncManaged(synced);
@@ -130,7 +167,7 @@ class SkillSearchSourcePostgresTest {
         em.persist(skill);
         em.flush();
         // Deliberately identical titles and stale PUBLIC index visibility: current Skill must authorize.
-        em.persist(new SkillSearchDocumentEntity(skill.getId(), team.getId(), team.getSlug(), "source-owner",
+        em.persist(new SkillSearchDocumentEntity(skill.getId(), namespace.getId(), namespace.getSlug(), "source-owner",
                 "Shared skill", "Shared content", "shared", "shared skill", null, "PUBLIC", "ACTIVE"));
         return skill;
     }

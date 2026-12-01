@@ -17,6 +17,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -24,6 +25,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -42,18 +44,24 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
     private final UserRoleBindingRepository roleBindingRepo;
     private final ApiTokenScopeService apiTokenScopeService;
     private final AuthenticationEntryPoint authenticationEntryPoint;
+    private final AccessDeniedHandler accessDeniedHandler;
+    private final Optional<EnterpriseBearerAuthenticator> enterpriseBearer;
 
     @Autowired
     public ApiTokenAuthenticationFilter(ApiTokenService apiTokenService,
                                         UserAccountRepository userRepo,
                                         UserRoleBindingRepository roleBindingRepo,
                                         ApiTokenScopeService apiTokenScopeService,
-                                        AuthenticationEntryPoint authenticationEntryPoint) {
+                                        AuthenticationEntryPoint authenticationEntryPoint,
+                                        AccessDeniedHandler accessDeniedHandler,
+                                        Optional<EnterpriseBearerAuthenticator> enterpriseBearer) {
         this.apiTokenService = apiTokenService;
         this.userRepo = userRepo;
         this.roleBindingRepo = roleBindingRepo;
         this.apiTokenScopeService = apiTokenScopeService;
         this.authenticationEntryPoint = authenticationEntryPoint;
+        this.accessDeniedHandler = accessDeniedHandler;
+        this.enterpriseBearer = enterpriseBearer;
     }
 
     ApiTokenAuthenticationFilter(ApiTokenService apiTokenService,
@@ -62,7 +70,9 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
                                  ApiTokenScopeService apiTokenScopeService) {
         this(apiTokenService, userRepo, roleBindingRepo, apiTokenScopeService,
             (request, response, authException) ->
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, authException.getMessage()));
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, authException.getMessage()),
+            (request, response, denied) -> response.sendError(HttpServletResponse.SC_FORBIDDEN),
+            Optional.empty());
     }
 
     @Override
@@ -78,7 +88,7 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
 
             var token = apiTokenService.validateToken(rawToken);
             if (token.isEmpty()) {
-                rejectBearer(request, response);
+                authenticateEnterpriseBearer(request, response, filterChain, rawToken);
                 return;
             }
 
@@ -90,10 +100,7 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
             }
 
             UserAccount userAccount = user.get();
-            Set<String> roles = roleBindingRepo.findByUserId(userAccount.getId()).stream()
-                .map(rb -> rb.getRole().getCode())
-                .collect(Collectors.toSet());
-            roles = PlatformRoleDefaults.withDefaultUserRole(roles);
+            Set<String> roles = loadRoles(userAccount);
             Set<String> scopes = apiTokenScopeService.parseScopes(apiToken.getScopeJson());
             PlatformPrincipal principal = new PlatformPrincipal(
                 userAccount.getId(), userAccount.getDisplayName(), userAccount.getEmail(),
@@ -112,6 +119,45 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
             apiTokenService.touchLastUsed(apiToken);
         }
         filterChain.doFilter(request, response);
+    }
+
+    private void authenticateEnterpriseBearer(HttpServletRequest request, HttpServletResponse response,
+                                              FilterChain filterChain, String rawToken)
+            throws IOException, ServletException {
+        int firstSeparator = rawToken.indexOf('.');
+        if (enterpriseBearer.isEmpty() || firstSeparator < 0 || rawToken.indexOf('.', firstSeparator + 1) < 0
+                || !EnterpriseBearerAuthenticator.supports(request)) {
+            rejectBearer(request, response);
+            return;
+        }
+
+        UserAccount account;
+        try {
+            account = enterpriseBearer.orElseThrow().authenticate(rawToken);
+        } catch (BadCredentialsException ex) {
+            rejectBearer(request, response);
+            return;
+        } catch (EnterpriseAccountAccessDeniedException ex) {
+            SecurityContextHolder.clearContext();
+            accessDeniedHandler.handle(request, response, ex);
+            return;
+        }
+
+        Set<String> roles = loadRoles(account);
+        var principal = new PlatformPrincipal(account.getId(), account.getDisplayName(), account.getEmail(),
+                account.getAvatarUrl(), EnterpriseBearerAuthenticator.PROVIDER, roles);
+        var authorities = roles.stream().map(role -> new SimpleGrantedAuthority("ROLE_" + role)).toList();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities));
+        SecurityContextHolder.setContext(context);
+        filterChain.doFilter(request, response);
+    }
+
+    private Set<String> loadRoles(UserAccount userAccount) {
+        Set<String> roles = roleBindingRepo.findByUserId(userAccount.getId()).stream()
+                .map(binding -> binding.getRole().getCode())
+                .collect(Collectors.toSet());
+        return PlatformRoleDefaults.withDefaultUserRole(roles);
     }
 
     @Override

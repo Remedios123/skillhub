@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?prepare release images}
+    ports: !reset []
+  redis:
+    image: ${REDIS_IMAGE:?prepare release images}
+    ports: !reset []
+  skill-scanner:
+    image: ${SKILLHUB_SCANNER_REF:?prepare release images}
+  storage-permissions:
+    image: ${SKILLHUB_SERVER_REF:?prepare release images}
+  server:
+    image: ${SKILLHUB_SERVER_REF:?prepare release images}
+    ports: !reset []
+    environment:
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_ID: skillhub
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_SECRET: ${SKILLHUB_OIDC_CLIENT_SECRET:?set the SkillHub client secret}
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_PROVIDER: keycloak
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_AUTHORIZATION_GRANT_TYPE: authorization_code
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_SCOPE: openid,profile,email
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_NAME: 公司统一登录
+      SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_REDIRECT_URI: ${SKILLHUB_PUBLIC_BASE_URL}/login/oauth2/code/keycloak
+      SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUER_URI: ${SKILLHUB_KEYCLOAK_ISSUER:?set the public issuer}
+      SKILLHUB_ENTERPRISE_BEARER_ENABLED: ${SKILLHUB_ENTERPRISE_BEARER_ENABLED:-false}
+      SKILLHUB_ENTERPRISE_BEARER_AUDIENCE: ${SKILLHUB_ENTERPRISE_BEARER_AUDIENCE:-}
+      SKILLHUB_ENTERPRISE_BEARER_AUTHORIZED_PARTY: ${SKILLHUB_ENTERPRISE_BEARER_AUTHORIZED_PARTY:-}
+      SERVER_SERVLET_SESSION_COOKIE_NAME: SKILLHUB_SESSION
+      SERVER_SERVLET_SESSION_COOKIE_PATH: /skillhub
+      SKILLHUB_AUTH_INITIAL_SELF_REGISTRATION_ENABLED: "false"
+  web:
+    image: ${SKILLHUB_WEB_REF:?prepare release images}
+    ports: !reset []
+    networks:
+      default:
+      gateway:
+        aliases:
+          - skillhub-web
+
+networks:
+  gateway:
+    name: mcp-gateway_default
+    external: true
+
+volumes:
+  postgres_data:
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/skillhub/data/postgres
+  redis_data:
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/skillhub/data/redis
+  skillhub_storage:
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/skillhub/data/skills

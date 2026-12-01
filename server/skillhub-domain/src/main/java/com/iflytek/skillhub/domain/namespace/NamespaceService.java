@@ -51,6 +51,16 @@ public class NamespaceService {
      */
     @Transactional
     public Namespace createNamespace(String slug, String displayName, String description, String creatorUserId) {
+        return createTeamNamespace(slug, displayName, description, creatorUserId, false);
+    }
+
+    @Transactional
+    public Namespace createPersonalNamespace(String slug, String displayName, String creatorUserId) {
+        return createTeamNamespace(slug, displayName, null, creatorUserId, true);
+    }
+
+    private Namespace createTeamNamespace(String slug, String displayName, String description,
+                                          String creatorUserId, boolean personal) {
         userAccountRepository.findLockedById(creatorUserId);
         SlugValidator.validate(slug);
         if ("github".equals(slug)) {
@@ -61,7 +71,7 @@ public class NamespaceService {
             throw new DomainBadRequestException("error.namespace.slug.exists", slug);
         }
 
-        Namespace namespace = new Namespace(slug, displayName, creatorUserId);
+        Namespace namespace = new Namespace(slug, displayName, creatorUserId, personal);
         namespace.setDescription(description);
         namespace.setType(NamespaceType.TEAM);
         namespace = namespaceRepository.save(namespace);

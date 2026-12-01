@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -61,12 +60,12 @@ class PersonalNamespaceProvisioningServiceTest {
     }
 
     /**
-     * Mirrors {@link NamespaceService#createNamespace} returning the namespace it persisted.
+     * Mirrors {@link NamespaceService#createPersonalNamespace} returning the namespace it persisted.
      */
     private void namespaceCreationSucceeds() {
-        when(namespaceService.createNamespace(any(), any(), any(), any()))
+        when(namespaceService.createPersonalNamespace(any(), any(), any()))
                 .thenAnswer(invocation -> new Namespace(
-                        invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(3)));
+                        invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
     }
 
     @Test
@@ -74,7 +73,7 @@ class PersonalNamespaceProvisioningServiceTest {
         withSettings(false, "${username}", "${username}");
 
         assertTrue(service.provisionFor(ALICE).isEmpty());
-        verify(namespaceService, never()).createNamespace(any(), any(), any(), any());
+        verify(namespaceService, never()).createPersonalNamespace(any(), any(), any());
     }
 
     @Test
@@ -85,7 +84,7 @@ class PersonalNamespaceProvisioningServiceTest {
                         .systemAccount("usr_system", "system", null, null)));
 
         assertTrue(service.provisionFor(new PersonalNamespaceOwner("usr_system", "system", null)).isEmpty());
-        verify(namespaceService, never()).createNamespace(any(), any(), any(), any());
+        verify(namespaceService, never()).createPersonalNamespace(any(), any(), any());
     }
 
     @Test
@@ -102,7 +101,7 @@ class PersonalNamespaceProvisioningServiceTest {
 
         service.provisionFor(ALICE);
 
-        verify(namespaceService).createNamespace("alice-space", "alice's space", null, "usr_alice");
+        verify(namespaceService).createPersonalNamespace("alice-space", "alice's space", "usr_alice");
     }
 
     @Test
@@ -115,7 +114,7 @@ class PersonalNamespaceProvisioningServiceTest {
 
         service.provisionFor(ALICE);
 
-        verify(namespaceService).createNamespace(eq("alice-2"), any(), isNull(), eq("usr_alice"));
+        verify(namespaceService).createPersonalNamespace(eq("alice-2"), any(), eq("usr_alice"));
     }
 
     @Test
@@ -128,7 +127,7 @@ class PersonalNamespaceProvisioningServiceTest {
 
         service.provisionFor(admin);
 
-        verify(namespaceService).createNamespace(eq("admin-2"), any(), isNull(), eq("usr_admin"));
+        verify(namespaceService).createPersonalNamespace(eq("admin-2"), any(), eq("usr_admin"));
     }
 
     @Test
@@ -140,7 +139,7 @@ class PersonalNamespaceProvisioningServiceTest {
                 .thenReturn(Optional.of(new Namespace("alice", "Alice", ALICE.userId())));
 
         assertTrue(service.provisionFor(ALICE).isEmpty());
-        verify(namespaceService, never()).createNamespace(any(), any(), any(), any());
+        verify(namespaceService, never()).createPersonalNamespace(any(), any(), any());
     }
 
     @Test
@@ -156,7 +155,7 @@ class PersonalNamespaceProvisioningServiceTest {
 
         service.provisionFor(ALICE);
 
-        verify(namespaceService).createNamespace(eq("alice"), any(), isNull(), eq("usr_alice"));
+        verify(namespaceService).createPersonalNamespace(eq("alice"), any(), eq("usr_alice"));
     }
 
     @Test
@@ -169,7 +168,7 @@ class PersonalNamespaceProvisioningServiceTest {
 
         service.provisionFor(ALICE);
 
-        verify(namespaceService).createNamespace(eq("alice"), any(), isNull(), eq("usr_alice"));
+        verify(namespaceService).createPersonalNamespace(eq("alice"), any(), eq("usr_alice"));
     }
 
     @Test
@@ -180,6 +179,6 @@ class PersonalNamespaceProvisioningServiceTest {
                 .thenReturn(Optional.of(new Namespace("taken", "Taken", "usr_x")));
 
         assertTrue(service.provisionFor(ALICE).isEmpty());
-        verify(namespaceService, never()).createNamespace(any(), any(), any(), any());
+        verify(namespaceService, never()).createPersonalNamespace(any(), any(), any());
     }
 }

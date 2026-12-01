@@ -71,6 +71,16 @@ describe('SkillVisibilityDialog', () => {
     expect(api.changeVisibility).not.toHaveBeenCalled()
   })
 
+  it('shows the current public scope without offering it as a target', async () => {
+    api.getVisibility.mockResolvedValue({ visibility: 'PUBLIC' })
+    await mount()
+    expect(screen.getByText('当前范围：公开')).toBeTruthy()
+    expect(screen.queryByRole('option', { name: '公开' })).toBeNull()
+    expect(screen.getByRole('button', { name: '保存' }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(api.changeVisibility).not.toHaveBeenCalled()
+  })
+
   it('changes only visibility without uploading a new package', async () => {
     api.getVisibility.mockResolvedValue({ visibility: 'PUBLIC' })
     api.changeVisibility.mockResolvedValue({ visibility: 'PRIVATE' })
@@ -86,7 +96,7 @@ describe('SkillVisibilityDialog', () => {
     api.getVisibility.mockResolvedValue({ visibility: 'PRIVATE' })
     await mount('PRIVATE')
     await waitFor(() => expect(api.getVisibility).toHaveBeenCalled())
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'PUBLIC' } })
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'NAMESPACE_ONLY' } })
     expect(screen.getByText(zh.skillVisibility.expanding)).toBeTruthy()
     expect(screen.getByRole('button', { name: zh.skillVisibility.submit })).toBeTruthy()
   })

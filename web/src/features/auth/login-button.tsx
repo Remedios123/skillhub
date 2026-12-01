@@ -35,6 +35,7 @@ interface AuthMethodButtonListProps {
   methods?: AuthMethod[]
   isLoading?: boolean
   compact?: boolean
+  fullWidth?: boolean
   emptyFallback?: React.ReactNode
 }
 
@@ -45,15 +46,19 @@ export function AuthMethodButtonList({
   methods,
   isLoading = false,
   compact = false,
+  fullWidth = false,
   emptyFallback = null,
 }: AuthMethodButtonListProps) {
   const { t } = useTranslation()
   const providers = (methods ?? []).filter((method) => method.methodType === 'OAUTH_REDIRECT')
 
+  const listClass = compact && !fullWidth ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : 'space-y-3'
+  const compactButtonClass = cn('h-11 justify-center px-2 text-sm xl:h-10', fullWidth && 'w-full')
+
   if (isLoading) {
     return (
-      <div className={cn(compact ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : 'space-y-3')}>
-        <Button className="h-12" disabled variant="outline">
+      <div className={listClass}>
+        <Button className={fullWidth ? compactButtonClass : 'h-12'} disabled variant="outline">
           <div className={cn('rounded-full animate-shimmer', compact ? 'h-4 w-4' : 'mr-3 h-5 w-5')} />
           {compact ? t('loginButton.loadingShort') : t('loginButton.loading')}
         </Button>
@@ -66,13 +71,11 @@ export function AuthMethodButtonList({
   }
 
   return (
-    <div className={cn(compact ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : 'space-y-3')}>
+    <div className={listClass}>
       {providers.map((provider) => (
         <Button data-analytics-id="auth.oauth.request"
           key={provider.id}
-          className={cn(
-            compact ? 'h-11 justify-center px-2 text-sm xl:h-10' : 'w-full h-12 text-base',
-          )}
+          className={compact ? compactButtonClass : 'w-full h-12 text-base'}
           variant="outline"
           onClick={() => {
             window.location.href = withBasePath(provider.actionUrl)

@@ -144,6 +144,12 @@ public class PostgresFullTextQueryService implements SearchQueryService {
         if (query.namespaceId() != null) {
             sql.append("AND d.namespace_id = :namespaceId ");
         }
+        if (query.namespaceScope() != null) {
+            sql.append(switch (query.namespaceScope()) {
+                case PERSONAL -> "AND n.personal = TRUE ";
+                case ENTERPRISE -> "AND n.personal = FALSE ";
+            });
+        }
 
         if (query.labelSlugs() != null && !query.labelSlugs().isEmpty()) {
             sql.append("AND d.skill_id IN (");

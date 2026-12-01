@@ -2,6 +2,7 @@ package com.iflytek.skillhub.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.auth.token.ApiTokenAccessDeniedException;
+import com.iflytek.skillhub.auth.token.EnterpriseAccountAccessDeniedException;
 import com.iflytek.skillhub.dto.ApiResponse;
 import com.iflytek.skillhub.dto.ApiResponseFactory;
 import com.iflytek.skillhub.observability.RequestIdAccessor;
@@ -54,13 +55,12 @@ public class ApiAccessDeniedHandler implements AccessDeniedHandler {
                 accessDeniedException.getClass().getSimpleName(),
                 apiTokenException != null ? apiTokenException.getMessage() : null
         );
-        ApiResponse<Void> body = apiTokenException != null
-                ? apiResponseFactory.error(
-                        403,
-                        apiTokenException.getMessageCode(),
-                        apiTokenException.getMessageArgs()
-                )
-                : apiResponseFactory.error(403, "error.forbidden");
+        ApiResponse<Void> body = switch (accessDeniedException) {
+            case ApiTokenAccessDeniedException denied ->
+                    apiResponseFactory.error(403, denied.getMessageCode(), denied.getMessageArgs());
+            case EnterpriseAccountAccessDeniedException denied -> apiResponseFactory.error(403, denied.getMessage());
+            default -> apiResponseFactory.error(403, "error.forbidden");
+        };
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         objectMapper.writeValue(response.getOutputStream(), body);

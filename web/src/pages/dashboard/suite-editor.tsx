@@ -58,7 +58,7 @@ export function SuiteEditor({ namespace: routeNamespace, slug: routeSlug, versio
   const [summary, setSummary] = useState('')
   const [overview, setOverview] = useState('')
   const [version, setVersion] = useState(routeVersion || '1.0.0')
-  const [visibility, setVisibility] = useState<SkillSuiteDraftInput['visibility']>('PUBLIC')
+  const [visibility, setVisibility] = useState<SkillSuiteDraftInput['visibility']>('NAMESPACE_ONLY')
   const [changelog, setChangelog] = useState('')
   const [candidateInput, setCandidateInput] = useState('')
   const [candidateQuery, setCandidateQuery] = useState('')
@@ -410,13 +410,12 @@ export function SuiteEditor({ namespace: routeNamespace, slug: routeSlug, versio
         <div className="space-y-2">
           <Label htmlFor="suite-visibility">{t('suite.visibility')}</Label>
           <Select value={visibility} onValueChange={(value) => {
-            if (value === 'PUBLIC' || value === 'NAMESPACE_ONLY' || value === 'PRIVATE') {
+            if (value === 'NAMESPACE_ONLY' || value === 'PRIVATE') {
               setVisibility(value)
             }
           }}>
-            <SelectTrigger data-analytics-id="suite.visibility.interact" id="suite-visibility"><SelectValue /></SelectTrigger>
+            <SelectTrigger data-analytics-id="suite.visibility.interact" id="suite-visibility"><SelectValue>{visibility === 'PUBLIC' ? t('publish.retainPublicVisibility') : undefined}</SelectValue></SelectTrigger>
             <SelectContent>
-              <SelectItem data-analytics-id="suite.visibility.public" value="PUBLIC">{t('suite.visibilityPublic')}</SelectItem>
               <SelectItem data-analytics-id="suite.visibility.namespace" value="NAMESPACE_ONLY">{t('suite.visibilityNamespace')}</SelectItem>
               <SelectItem data-analytics-id="suite.visibility.private" value="PRIVATE">{t('suite.visibilityPrivate')}</SelectItem>
             </SelectContent>
@@ -550,14 +549,13 @@ export function SuiteEditor({ namespace: routeNamespace, slug: routeSlug, versio
               />
             </div>
             <Select value={visibility} onValueChange={(value) => {
-              if (value === 'PUBLIC' || value === 'NAMESPACE_ONLY' || value === 'PRIVATE') {
+              if (value === 'NAMESPACE_ONLY' || value === 'PRIVATE') {
                 setVisibility(value)
                 setCandidateSearchStarted(false)
               }
             }}>
-              <SelectTrigger data-analytics-id="suite.candidate.visibility.interact"><SelectValue /></SelectTrigger>
+              <SelectTrigger data-analytics-id="suite.candidate.visibility.interact"><SelectValue>{visibility === 'PUBLIC' ? t('publish.retainPublicVisibility') : undefined}</SelectValue></SelectTrigger>
               <SelectContent>
-                <SelectItem data-analytics-id="suite.candidate.visibility.public" value="PUBLIC">{t('suite.visibilityPublic')}</SelectItem>
                 <SelectItem data-analytics-id="suite.candidate.visibility.namespace" value="NAMESPACE_ONLY">{t('suite.visibilityNamespace')}</SelectItem>
                 <SelectItem data-analytics-id="suite.candidate.visibility.private" value="PRIVATE">{t('suite.visibilityPrivate')}</SelectItem>
               </SelectContent>

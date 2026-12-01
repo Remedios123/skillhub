@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select'
 import { toast } from '@/shared/lib/toast'
 
-const scopes = ['PUBLIC', 'NAMESPACE_ONLY', 'PRIVATE'] as const
+const scopes = ['NAMESPACE_ONLY', 'PRIVATE'] as const
 type Visibility = typeof scopes[number]
 
 export function SkillVisibilityDialog({ namespace, slug, visibility, disabled = false, open: controlledOpen, onOpenChange, onCloseAutoFocus, hideTrigger = false }: {
@@ -18,7 +18,7 @@ export function SkillVisibilityDialog({ namespace, slug, visibility, disabled = 
   const [internalOpen, setInternalOpen] = useState(false)
   const open = controlledOpen ?? internalOpen
   const setOpen = onOpenChange ?? setInternalOpen
-  const [target, setTarget] = useState<Visibility>(() => scopes.find(scope => scope === visibility) ?? 'PUBLIC')
+  const [selectedTarget, setSelectedTarget] = useState<Visibility>()
   const [error, setError] = useState('')
   const state = useQuery({
     queryKey: ['skills', namespace, slug, 'visibility'],
@@ -26,11 +26,13 @@ export function SkillVisibilityDialog({ namespace, slug, visibility, disabled = 
     enabled: open,
   })
   const currentVisibility = state.data?.visibility ?? visibility
+  const target = selectedTarget ?? scopes.find(scope => scope === currentVisibility)
   const pendingVisibility = state.data?.requestedVisibility
   const mutation = useMutation({
-    mutationFn: () => skillLifecycleApi.changeVisibility(namespace, slug, target),
+    mutationFn: (target: Visibility) => skillLifecycleApi.changeVisibility(namespace, slug, target),
     onSuccess: async (result) => {
       toast.success(t(result.reviewTaskId ? 'skillVisibility.submitted' : 'skillVisibility.saved'))
+      setSelectedTarget(undefined)
       setOpen(false)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['skills'] }),
@@ -41,15 +43,20 @@ export function SkillVisibilityDialog({ namespace, slug, visibility, disabled = 
     },
     onError: (cause) => setError(cause instanceof Error ? cause.message : t('skillVisibility.failed')),
   })
-  const expanding = scopes.indexOf(target) < scopes.indexOf(scopes.find(scope => scope === currentVisibility) ?? 'PUBLIC')
+  const expanding = target === 'NAMESPACE_ONLY' && currentVisibility === 'PRIVATE'
+  const canChange = target !== undefined && target !== currentVisibility
+  const handleOpenChange = (value: boolean) => {
+    if (mutation.isPending) return
+    setSelectedTarget(undefined)
+    setError('')
+    setOpen(value)
+  }
   return <>
     {!hideTrigger && <Button data-analytics-id="skill.visibility.open" size="sm" variant="outline" disabled={disabled} onClick={(event) => {
       event.stopPropagation()
-      setTarget(scopes.find(scope => scope === visibility) ?? 'PUBLIC')
-      setError('')
-      setOpen(true)
+      handleOpenChange(true)
     }}>{t('skillVisibility.title')}</Button>}
-    <Dialog open={open} onOpenChange={(value) => { if (!mutation.isPending) setOpen(value) }}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent onCloseAutoFocus={onCloseAutoFocus} closeAnalyticsId="skill.visibility.cancel" onClick={(event) => event.stopPropagation()}>
         <DialogHeader>
           <DialogTitle>{t('skillVisibility.title')}</DialogTitle>
@@ -58,18 +65,21 @@ export function SkillVisibilityDialog({ namespace, slug, visibility, disabled = 
         <p className="text-sm text-muted-foreground">{t('skillVisibility.current', { visibility: t(`skillVisibility.${currentVisibility}`) })}</p>
         {pendingVisibility && <p role="status" className="text-sm">{t('skillVisibility.pending', { visibility: t(`skillVisibility.${pendingVisibility}`) })}</p>}
         {state.isError && <p role="alert" className="text-sm text-destructive">{t('skillVisibility.failed')}</p>}
-        <Select value={target} onValueChange={(value) => {
+        <Select value={target ?? ''} onValueChange={(value) => {
           const scope = scopes.find(item => item === value)
-          if (scope) setTarget(scope)
+          if (scope) setSelectedTarget(scope)
         }} disabled={mutation.isPending || Boolean(pendingVisibility)}>
-          <SelectTrigger data-analytics-id="skill.visibility.interact" aria-label={t('skillVisibility.title')}><SelectValue /></SelectTrigger>
-          <SelectContent>{scopes.map(scope => <SelectItem data-analytics-id={scope === 'PUBLIC' ? 'skill.visibility.public' : scope === 'NAMESPACE_ONLY' ? 'skill.visibility.namespace' : 'skill.visibility.private'} key={scope} value={scope}>{t(`skillVisibility.${scope}`)}</SelectItem>)}</SelectContent>
+          <SelectTrigger data-analytics-id="skill.visibility.interact" aria-label={t('skillVisibility.title')}><SelectValue placeholder={t('skillVisibility.selectTarget')}>{target === 'PRIVATE' ? t('publish.visibilityOptions.private') : undefined}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem data-analytics-id="skill.visibility.namespace" value="NAMESPACE_ONLY">{t('skillVisibility.NAMESPACE_ONLY')}</SelectItem>
+            <SelectItem data-analytics-id="skill.visibility.private" value="PRIVATE">{t('skillVisibility.PRIVATE')}</SelectItem>
+          </SelectContent>
         </Select>
-        <p className="text-sm text-muted-foreground">{t(expanding ? 'skillVisibility.expanding' : 'skillVisibility.narrowing')}</p>
+        {canChange && <p className="text-sm text-muted-foreground">{t(expanding ? 'skillVisibility.expanding' : 'skillVisibility.narrowing')}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
-          <Button data-analytics-id="skill.visibility.cancel" variant="outline" disabled={mutation.isPending} onClick={() => setOpen(false)}>{t('dialog.cancel')}</Button>
-          <Button data-analytics-id="skill.visibility.save" disabled={mutation.isPending || state.isLoading || state.isError || Boolean(pendingVisibility) || target === currentVisibility} onClick={() => mutation.mutate()}>{t(expanding ? 'skillVisibility.submit' : 'profile.save')}</Button>
+          <Button data-analytics-id="skill.visibility.cancel" variant="outline" disabled={mutation.isPending} onClick={() => handleOpenChange(false)}>{t('dialog.cancel')}</Button>
+          <Button data-analytics-id="skill.visibility.save" disabled={mutation.isPending || state.isLoading || state.isError || Boolean(pendingVisibility) || !canChange} onClick={() => { if (target) mutation.mutate(target) }}>{t(expanding ? 'skillVisibility.submit' : 'profile.save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

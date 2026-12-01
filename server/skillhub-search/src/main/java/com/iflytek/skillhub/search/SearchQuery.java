@@ -14,10 +14,19 @@ public record SearchQuery(
         int size,
         List<String> labelSlugs,
         boolean requireInstallableLatest,
-        SkillSearchSource source
+        SkillSearchSource source,
+        SearchNamespaceScope namespaceScope
 ) {
     public SearchQuery {
         source = source == null ? SkillSearchSource.ALL : source;
+    }
+
+    public SearchQuery(
+            String keyword, Long namespaceId, SearchVisibilityScope visibilityScope,
+            String sortBy, int page, int size, List<String> labelSlugs,
+            boolean requireInstallableLatest, SkillSearchSource source) {
+        this(keyword, namespaceId, visibilityScope, sortBy, page, size, labelSlugs,
+                requireInstallableLatest, source, null);
     }
 
     public SearchQuery(

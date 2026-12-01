@@ -27,7 +27,6 @@ export function NamespaceGithubSourcesPage() {
   const { slug } = useParams({ from: '/dashboard/namespaces/$slug/github-sources' })
   const { t, i18n } = useTranslation()
   const [repository, setRepository] = useState('')
-  const [visibility, setVisibility] = useState('NAMESPACE_ONLY')
   const [page, setPage] = useState(0)
   const [runPage, setRunPage] = useState(0)
   const [skillPage, setSkillPage] = useState(0)
@@ -46,7 +45,7 @@ export function NamespaceGithubSourcesPage() {
       return
     }
     try {
-      await mutations.create.mutateAsync({ ownerLogin: parts[0], repositoryName: parts[1], visibility })
+      await mutations.create.mutateAsync({ ownerLogin: parts[0], repositoryName: parts[1], visibility: 'NAMESPACE_ONLY' })
       setRepository('')
       toast.success(t('githubSync.saved'))
     } catch (error) {
@@ -63,9 +62,9 @@ export function NamespaceGithubSourcesPage() {
     }
   }
 
-  const changeVisibility = async (entryId: string, nextVisibility: string) => {
+  const restrictToNamespace = async (entryId: string) => {
     try {
-      await mutations.setVisibility.mutateAsync({ entryId, visibility: nextVisibility })
+      await mutations.setVisibility.mutateAsync({ entryId, visibility: 'NAMESPACE_ONLY' })
       toast.success(t('githubSync.saved'))
     } catch (error) {
       toast.error(t('githubSync.saveFailed'), error instanceof Error ? error.message : '')
@@ -81,12 +80,7 @@ export function NamespaceGithubSourcesPage() {
           <label className="min-w-52 flex-1 text-sm">{t('githubSync.repository')}
             <Input placeholder="owner/repository" value={repository} onChange={(event) => setRepository(event.target.value)} required />
           </label>
-          <label className="text-sm">{t('githubSync.visibility')}
-            <select className="block h-9 rounded-md border bg-background px-2" value={visibility} onChange={(event) => setVisibility(event.target.value)}>
-              <option data-analytics-id="github.namespace.create.visibility.namespace" value="NAMESPACE_ONLY">{t('githubSync.namespaceOnly')}</option>
-              <option data-analytics-id="github.namespace.create.visibility.public" value="PUBLIC">{t('githubSync.public')}</option>
-            </select>
-          </label>
+          <p className="text-sm">{t('skillVisibility.current', { visibility: t('githubSync.namespaceOnly') })}</p>
           <Button type="submit" disabled={mutations.create.isPending}>{t('githubSync.add')}</Button>
         </form>
         <p className="text-xs text-muted-foreground">{t('githubSync.visibilityHint')}</p>
@@ -109,9 +103,14 @@ export function NamespaceGithubSourcesPage() {
                 <TableCell>{entry.repositoryId ?? t('githubSync.unresolved')}</TableCell>
                 <TableCell>{entry.enabled ? t('githubSync.active') : t('githubSync.paused')}</TableCell>
                 <TableCell>
-                  <select aria-label={t('githubSync.visibility')} className="h-9 rounded-md border bg-background px-2" value={entry.sourceVisibility ?? 'NAMESPACE_ONLY'} disabled={!entry.id || mutations.setVisibility.isPending} onChange={(event) => entry.id && changeVisibility(entry.id, event.target.value)}>
-                    <option data-analytics-id="github.namespace.visibility.namespace" value="NAMESPACE_ONLY">{t('githubSync.namespaceOnly')}</option><option data-analytics-id="github.namespace.visibility.public" value="PUBLIC">{t('githubSync.public')}</option>
-                  </select>
+                  {entry.sourceVisibility === 'PUBLIC' ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{t('githubSync.public')}</span>
+                      <Button data-analytics-id="github.namespace.visibility.namespace" size="sm" variant="outline" disabled={!entry.id || mutations.setVisibility.isPending} onClick={() => entry.id && restrictToNamespace(entry.id)}>
+                        {t('githubSync.restrictToNamespace')}
+                      </Button>
+                    </div>
+                  ) : t('githubSync.namespaceOnly')}
                 </TableCell>
                 <TableCell><Button data-analytics-id={entry.enabled ? 'github.namespace.disable' : 'github.namespace.enable'} size="sm" variant="outline" disabled={!entry.id || mutations.setEnabled.isPending} onClick={() => entry.id && changeEnabled(entry.id, !entry.enabled)}>{entry.enabled ? t('githubSync.disable') : t('githubSync.enable')}</Button></TableCell>
               </TableRow>

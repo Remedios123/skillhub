@@ -716,7 +716,7 @@ export function SkillDetailPage() {
       return
     }
     try {
-      await submitForReviewMutation.mutateAsync({ namespace, slug, version: submitReviewTarget, targetVisibility: 'PUBLIC' })
+      await submitForReviewMutation.mutateAsync({ namespace, slug, version: submitReviewTarget, targetVisibility: 'NAMESPACE_ONLY' })
       toast.success(
         t('skillDetail.submitReviewSuccessTitle'),
         t('skillDetail.submitReviewSuccessDescription', { version: submitReviewTarget }),
@@ -1943,7 +1943,10 @@ export function SkillDetailPage() {
           }
         }}
         title={t('skillDetail.submitReviewDialogTitle')}
-        description={submitReviewTarget ? t('skillDetail.submitReviewDialogDescription', { version: submitReviewTarget }) : ''}
+        description={submitReviewTarget ? t('skillDetail.submitReviewDialogDescription', {
+          version: submitReviewTarget,
+          visibility: t(namespace === 'global' ? 'publish.visibilityOptions.loggedInUsersOnly' : 'skillVisibility.NAMESPACE_ONLY'),
+        }) : ''}
         confirmText={t('skillDetail.submitReview')}
         onConfirm={handleSubmitForReview}
       />

@@ -8,12 +8,14 @@ import com.iflytek.skillhub.dto.ApiResponseFactory;
 import com.iflytek.skillhub.dto.SkillLabelDto;
 import com.iflytek.skillhub.dto.SkillSummaryResponse;
 import com.iflytek.skillhub.ratelimit.RateLimit;
+import com.iflytek.skillhub.search.SearchNamespaceScope;
 import com.iflytek.skillhub.search.SkillSearchSource;
 import com.iflytek.skillhub.domain.shared.exception.DomainBadRequestException;
 import com.iflytek.skillhub.service.SkillLabelProjectionService;
 import com.iflytek.skillhub.service.SkillSearchAppService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,6 +33,7 @@ public class SkillSearchController extends BaseApiController {
     private static final String DEFAULT_SORT = "newest";
     private static final int DEFAULT_PAGE = 0;
     private static final int DEFAULT_SIZE = 20;
+    private static final String NAMESPACE_SCOPE_HEADER = "X-SkillHub-Namespace-Scope";
 
     private final SkillSearchAppService skillSearchAppService;
     private final SkillLabelProjectionService skillLabelProjectionService;
@@ -51,6 +54,9 @@ public class SkillSearchController extends BaseApiController {
             @Parameter(description = "Skill origin; omitted means all sources",
                     schema = @Schema(allowableValues = {"all", "platform", "github"}, defaultValue = "all"))
             @RequestParam(required = false) String source,
+            @Parameter(description = "Namespace catalog. Omit to search all visible namespaces",
+                    schema = @Schema(allowableValues = {"PERSONAL", "ENTERPRISE"}))
+            @RequestParam(required = false) String namespaceScope,
             @RequestParam(name = "label", required = false) java.util.List<String> labels,
             @Parameter(description = "Optional response expansions. Supported value: labels")
             @RequestParam(name = "include", required = false) List<String> include,
@@ -61,9 +67,11 @@ public class SkillSearchController extends BaseApiController {
             @Parameter(schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))
             @RequestParam(required = false) String size,
             @RequestAttribute(value = "userId", required = false) String userId,
-            @RequestAttribute(value = "userNsRoles", required = false) Map<Long, NamespaceRole> userNsRoles) {
+            @RequestAttribute(value = "userNsRoles", required = false) Map<Long, NamespaceRole> userNsRoles,
+            HttpServletResponse servletResponse) {
 
         boolean includeLabels = IncludeOptions.includesLabels(include);
+        SearchNamespaceScope scope = parseNamespaceScope(namespaceScope);
         SkillSearchAppService.SearchResponse response = skillSearchAppService.search(
                 q,
                 namespace,
@@ -73,10 +81,15 @@ public class SkillSearchController extends BaseApiController {
                 labels,
                 userId,
                 userNsRoles,
-                parseSource(source)
+                parseSource(source),
+                scope
         );
 
-        return ok("response.success.read", includeLabels ? withLabels(response) : response);
+        var result = ok("response.success.read", includeLabels ? withLabels(response) : response);
+        if (scope != null) {
+            servletResponse.setHeader(NAMESPACE_SCOPE_HEADER, scope.name());
+        }
+        return result;
     }
 
     private SkillSearchAppService.SearchResponse withLabels(SkillSearchAppService.SearchResponse response) {
@@ -99,6 +112,17 @@ public class SkillSearchController extends BaseApiController {
             case "platform" -> SkillSearchSource.PLATFORM;
             case "github" -> SkillSearchSource.GITHUB;
             default -> throw new DomainBadRequestException("error.search.source.invalid");
+        };
+    }
+
+    private SearchNamespaceScope parseNamespaceScope(String namespaceScope) {
+        if (namespaceScope == null) {
+            return null;
+        }
+        return switch (namespaceScope) {
+            case "PERSONAL" -> SearchNamespaceScope.PERSONAL;
+            case "ENTERPRISE" -> SearchNamespaceScope.ENTERPRISE;
+            default -> throw new DomainBadRequestException("error.search.namespaceScope.invalid");
         };
     }
 

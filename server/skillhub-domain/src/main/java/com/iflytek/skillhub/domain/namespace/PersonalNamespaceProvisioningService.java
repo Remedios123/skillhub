@@ -11,9 +11,8 @@ import java.util.Optional;
 /**
  * Gives each newly activated account a namespace of its own, when the operator has asked for it.
  *
- * <p>The namespace is an ordinary team namespace whose only member is its owner, which is what
- * "private" means in this model: there is no namespace-level visibility flag, and skill visibility
- * stays a property of each skill.
+ * <p>The namespace starts with the owner as its only member. Its personal classification is
+ * stored for catalog filtering, and skill visibility stays a property of each skill.
  *
  * <p>Provisioning deliberately runs in its own transaction, after the account has been committed.
  * {@code namespace.created_by} and {@code namespace_member.user_id} both reference
@@ -86,7 +85,7 @@ public class PersonalNamespaceProvisioningService {
         }
 
         String displayName = PersonalNamespaceNaming.displayName(settings.displayNameTemplate(), owner, slug);
-        Namespace namespace = namespaceService.createNamespace(slug, displayName, null, owner.userId());
+        Namespace namespace = namespaceService.createPersonalNamespace(slug, displayName, owner.userId());
         log.info("Provisioned personal namespace '{}' for user {}", slug, owner.userId());
         return Optional.of(namespace);
     }

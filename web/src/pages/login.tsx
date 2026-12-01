@@ -189,7 +189,7 @@ export function LoginPage() {
             <div className="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
               {t('login.otherMethods')}
             </div>
-            <AuthMethodButtonList methods={authMethods} isLoading={authMethodsLoading} compact />
+            <AuthMethodButtonList methods={authMethods} isLoading={authMethodsLoading} compact fullWidth />
           </section>
         ) : null}
 

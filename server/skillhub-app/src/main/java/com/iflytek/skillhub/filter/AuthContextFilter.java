@@ -3,6 +3,7 @@ package com.iflytek.skillhub.filter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.iflytek.skillhub.auth.policy.RouteSecurityPolicyRegistry;
 import com.iflytek.skillhub.auth.rbac.PlatformPrincipal;
+import com.iflytek.skillhub.auth.token.EnterpriseBearerAuthenticator;
 import com.iflytek.skillhub.domain.namespace.NamespaceMember;
 import com.iflytek.skillhub.domain.namespace.NamespaceMemberRepository;
 import com.iflytek.skillhub.domain.namespace.NamespaceRole;
@@ -66,7 +67,8 @@ public class AuthContextFilter extends OncePerRequestFilter {
         }
         PlatformPrincipal principal = resolvePrincipal(request);
         if (principal != null) {
-            if (isInactiveUser(principal.userId())) {
+            // Employee bearer authentication checks account status on every request before establishing the principal.
+            if (!EnterpriseBearerAuthenticator.PROVIDER.equals(principal.oauthProvider()) && isInactiveUser(principal.userId())) {
                 clearAuthentication(request);
                 if (isAnonymousFallbackAllowed(request, requestPath)) {
                     filterChain.doFilter(request, response);

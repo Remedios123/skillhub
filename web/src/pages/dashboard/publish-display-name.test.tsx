@@ -10,11 +10,11 @@ vi.mock('@/features/publish/folder-zip', () => ({ packageFolderAsZip: zipFolder 
 vi.mock('@/features/publish/package-overview', () => ({ readPackageOverview: readOverview }))
 const snapshots = vi.hoisted(() => ({ values: {} as Record<string, {version:string;parsedMetadataJson:string} | undefined> }))
 const publish = vi.hoisted(() => vi.fn())
-const permissions = vi.hoisted(() => ({ ownerReadOnly: false }))
+const permissions = vi.hoisted(() => ({ ownerReadOnly: false, visibility: 'NAMESPACE_ONLY' }))
 const searchParams = vi.hoisted(() => ({ value: { namespace: 'team-ai', updateSkill: undefined as string | undefined } }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), useSearch: () => searchParams.value }))
 vi.mock('react-i18next', async () => ({ ...await vi.importActual<typeof import('react-i18next')>('react-i18next'), useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('@/shared/hooks/use-skill-queries', () => ({ useSkillDetail: (_namespace: string, slug: string) => ({ data: slug ? {publishedVersion:{version:'1.0.0'},ownerReadOnly:permissions.ownerReadOnly} : undefined }), useSkillVersionDetail: (namespace: string, slug: string) => ({ data: snapshots.values[`${namespace}/${slug}`] ?? snapshots.values[slug], isLoading: false }), previewSkillPackage: preview, usePublishSkill: () => ({ mutateAsync: publish, isPending: false }) }))
+vi.mock('@/shared/hooks/use-skill-queries', () => ({ useSkillDetail: (_namespace: string, slug: string) => ({ data: slug ? {publishedVersion:{version:'1.0.0'},ownerReadOnly:permissions.ownerReadOnly,visibility:permissions.visibility} : undefined }), useSkillVersionDetail: (namespace: string, slug: string) => ({ data: snapshots.values[`${namespace}/${slug}`] ?? snapshots.values[slug], isLoading: false }), previewSkillPackage: preview, usePublishSkill: () => ({ mutateAsync: publish, isPending: false }) }))
 vi.mock('@/shared/hooks/use-namespace-queries', () => ({ useMyNamespaces: () => ({ data: [{ id: 1, slug: 'team-ai', displayName: 'Team' }], isLoading: false }) }))
 vi.mock('@/features/publish/upload-zone', () => ({ UploadZone: ({ onFileSelect, onFolderSelect, previewError }: { onFileSelect: (file: File) => void; onFolderSelect: (files: File[]) => void; previewError?: string }) => <><button onClick={() => onFolderSelect([new File(['folder'], 'SKILL.md')])}>select-folder</button><input aria-label="package" type="file" onChange={e => { if (e.target.files?.[0]) onFileSelect(e.target.files[0]) }} />{previewError && <p role="alert">{previewError}</p>}</> }))
 vi.mock('@/features/skill/skill-avatar-editor', () => ({ KEEP_AVATAR: { action: 'KEEP', ready: true }, SkillAvatarEditor: () => null }))
@@ -46,9 +46,28 @@ function select(name: string) {
 const metadata = (name: string) => ({ name: 'stable-slug', displayName: name, version: '1.0.0', description: 'summary' })
 
 afterEach(cleanup)
-beforeEach(() => { permissions.ownerReadOnly = false; searchParams.value.namespace = 'team-ai'; zipFolder.mockReset(); snapshots.values = {}; readOverview.mockReset(); readOverview.mockResolvedValue({ content: '# Default package documentation', source: 'skill' }); searchParams.value.updateSkill = undefined; preview.mockReset(); publish.mockReset(); publish.mockResolvedValue({ namespace: 'team-ai', slug: 'stable-slug', version: '1.0.0', status: 'PENDING_REVIEW' }) })
+beforeEach(() => { permissions.ownerReadOnly = false; permissions.visibility = 'NAMESPACE_ONLY'; searchParams.value.namespace = 'team-ai'; zipFolder.mockReset(); snapshots.values = {}; readOverview.mockReset(); readOverview.mockResolvedValue({ content: '# Default package documentation', source: 'skill' }); searchParams.value.updateSkill = undefined; preview.mockReset(); publish.mockReset(); publish.mockResolvedValue({ namespace: 'team-ai', slug: 'stable-slug', version: '1.0.0', status: 'PENDING_REVIEW' }) })
 
 describe('web presentation publishing', () => {
+  it('shows and preserves the server-reported public scope for a package update', async () => {
+    permissions.visibility = 'PUBLIC'
+    searchParams.value.updateSkill = 'stable-slug'
+    preview.mockResolvedValue({ ...metadata('Title'), overview: '# Updated overview' })
+    mount(); select('update.zip')
+    await screen.findByRole('heading', { name: 'Updated overview' })
+    expect(screen.getByRole('combobox', { name: /publish.visibility/ }).textContent)
+      .toBe('publish.retainPublicVisibility')
+    const next = screen.getByRole('button', { name: 'publish.nextConfirm' })
+    await waitFor(() => expect(next.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(next)
+    const confirmation = screen.getByRole('dialog', { name: 'publish.confirmDetails' })
+    expect(confirmation.textContent).toContain('publish.retainPublicVisibility')
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'publish.confirm' }))
+    await waitFor(() => expect(publish).toHaveBeenCalledWith(expect.objectContaining({
+      expectedSlug: 'stable-slug', visibility: 'PUBLIC',
+    })))
+  })
+
   it('prefills package presentation without sending unedited defaults', async () => {
     preview.mockResolvedValue({ ...metadata('Package title'), shortDescription: 'Package short', overview: '# Package overview' })
     mount(); select('presentation.zip')
